@@ -3669,12 +3669,14 @@ del _pyrun_install_net
       py.registerJsModule("pyweblib_vision", bridge);
   
       for (const filename of ["image.py", "vision.py"]) {
-          const response = await fetch(
-              "/PyWebLib/runtime/" + filename
-          );
+          const url = bridge.fileURL(filename);
+          const response = await fetch(url);
   
           if (!response.ok) {
-              throw new Error("Could not load " + filename);
+              throw new Error(
+                  "Could not load " + url +
+                  " (HTTP " + response.status + ")"
+              );
           }
   
           py.FS.writeFile(
