@@ -1717,3 +1717,51 @@ body.sandbox-maxed { overflow: hidden; }
 .set-row dt { flex: 0 0 130px; color: var(--muted); font-size: 0.9rem; }
 .set-row dd { margin: 0; color: var(--text); font-weight: 600; word-break: break-word; }
 .set-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+.vision-panel {
+    border: 1px solid #ddd;
+    border-radius: 16px;
+    padding: 20px;
+    background: white;
+    color: #333;
+    max-width: 90vw;
+    max-height: 90vh;
+    overflow: auto;
+    font-family: system-ui, sans-serif;
+}
+
+.vision-panel::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.vision-panel canvas,
+.vision-panel img {
+    display: block;
+    max-width: 100%;
+    max-height: 65vh;
+    object-fit: contain;
+    border-radius: 8px;
+}
+
+.vision-panel canvas {
+    border: 1px solid #ccc;
+    touch-action: none;
+    cursor: crosshair;
+}
+
+.vision-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.vision-panel button {
+    padding: 8px 16px;
+    border: none;
+    border-radius: 8px;
+    background: #7864ba;
+    color: white;
+    cursor: pointer;
+}
