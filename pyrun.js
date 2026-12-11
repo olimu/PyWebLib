@@ -3660,6 +3660,35 @@ del _pyrun_install_net
     });
   }
 
+  
+  async function installVision(py) {
+      const bridge = await import("/runtime/vision.js");
+  
+      await py.loadPackage("pillow");
+  
+      py.registerJsModule("pyweblib_vision", bridge);
+  
+      for (const filename of ["image.py", "vision.py"]) {
+          const response = await fetch("/runtime/" + filename);
+  
+          if (!response.ok) {
+              throw new Error("Could not load " + filename);
+          }
+  
+          py.FS.writeFile(
+              "/home/pyodide/" + filename,
+              await response.text()
+          );
+      }
+  
+      await py.runPythonAsync(`
+  import sys
+  if "/home/pyodide" not in sys.path:
+      sys.path.insert(0, "/home/pyodide")
+  `);
+  }
+  
+
   async function ensurePyodide() {
     if (pyodide) return pyodide;
     if (loadingPromise) return loadingPromise;
@@ -3687,6 +3716,11 @@ del _pyrun_install_net
       await py.runPythonAsync(PY_INSTALL_GAME);
       await py.runPythonAsync(PY_INSTALL_GAME3D);
       await py.runPythonAsync(PY_INSTALL_NET);
+
+      
+      await installVision(py);
+
+      
       appendToActive("Python ready. Running your code…", "info");
       pyodide = py;
       return py;
