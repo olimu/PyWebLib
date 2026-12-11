@@ -3662,14 +3662,16 @@ del _pyrun_install_net
 
   
   async function installVision(py) {
-      const bridge = await import("/runtime/vision.js");
+      const bridge = await import("./vision.js");
   
       await py.loadPackage("pillow");
   
       py.registerJsModule("pyweblib_vision", bridge);
   
       for (const filename of ["image.py", "vision.py"]) {
-          const response = await fetch("/runtime/" + filename);
+          const response = await fetch(
+              "/PyWebLib/runtime/" + filename
+          );
   
           if (!response.ok) {
               throw new Error("Could not load " + filename);
