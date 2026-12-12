@@ -580,6 +580,17 @@ export function drawImage(width = 400, height = 400) {
                     .split(",")[1];
         
                 const normalized = rasterizeStrokes(strokes);
+
+                for (const thickness of [10, 15, 20, 25, 30]) {
+                    const encoded = rasterizeStrokes(strokes, thickness);
+                
+                    classifySketch(encoded, 5).then(result => {
+                        console.log(
+                            "Thickness:", thickness,
+                            JSON.parse(result)
+                        );
+                    });
+                }
         
                 panel.close();
                 panel.remove();
@@ -633,7 +644,7 @@ export async function detectObjects(encoded, confidence = 0.5) {
     return JSON.stringify(predictions);
 }
 
-function rasterizeStrokes(strokes) {
+function rasterizeStrokes(strokes, thickness = 10) {
     const canvas = document.createElement("canvas");
 
     canvas.width = 280;
@@ -672,7 +683,7 @@ function rasterizeStrokes(strokes) {
 
     ctx.strokeStyle = "black";
     ctx.fillStyle = "black";
-    ctx.lineWidth = 10;
+    ctx.lineWidth = thickness;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
@@ -699,7 +710,7 @@ function rasterizeStrokes(strokes) {
             const y = (stroke[0][1] - top) * scale + offsetY;
 
             ctx.beginPath();
-            ctx.arc(x, y, 5, 0, Math.PI * 2);
+            ctx.arc(x, y, thickness / 2, 0, Math.PI * 2);
             ctx.fill();
         }
     }
