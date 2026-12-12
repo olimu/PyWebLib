@@ -3779,6 +3779,30 @@ del _pyrun_install_net
   
           def show(self):
               run_sync(bridge.showImage(self.to_base64()))
+
+
+          def text(self, x, y, message, color="black", size=16):
+              from PIL import ImageFont
+
+              font = ImageFont.load_default(size=size)
+
+              ImageDraw.Draw(self.data).text(
+                  (x, y),
+                  str(message),
+                  fill=color,
+                  font=font
+              )
+
+          def box(self, x, y, width, height,
+                  color="red", thickness=3):
+  
+              ImageDraw.Draw(self.data).rectangle(
+                  (x, y, x + width, y + height),
+                  outline=color,
+                  width=thickness
+              )
+
+          
   
       def new(width=400, height=400, color="white"):
           return Image(
