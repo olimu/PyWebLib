@@ -426,7 +426,7 @@ export function drawImage(width = 400, height = 400) {
         brush.type = "range";
         brush.min = "1";
         brush.max = "30";
-        brush.value = "12";
+        brush.value = "15";
 
         controls.appendChild(brush);
 
