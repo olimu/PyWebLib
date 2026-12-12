@@ -56,9 +56,22 @@ async function loadSketchModel() {
 }
 
 
-export async function classifySketch(encoded, topK = 1, categoriesJSON = "null") {
-    const { model, labels } = await loadSketchModel();
+let sketchResizerPromise = null;
 
+function getSketchResizer() {
+    if (!sketchResizerPromise) {
+        sketchResizerPromise = import(
+            "https://cdn.jsdelivr.net/npm/pica@9.0.1/+esm"
+        ).then(module => module.default());
+    }
+
+    return sketchResizerPromise;
+}
+
+export async function classifySketch(
+    encoded, topK = 1, categoriesJSON = "null"
+) {
+    const { model, labels } = await loadSketchModel();
     const img = await decodeImage(encoded);
     const tf = window.tf;
 
@@ -72,141 +85,67 @@ export async function classifySketch(encoded, topK = 1, categoriesJSON = "null")
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0);
 
-    const pixels = ctx.getImageData(
-        0, 0, canvas.width, canvas.height
-    ).data;
-
-    let left = canvas.width;
-    let right = -1;
-    let top = canvas.height;
-    let bottom = -1;
-
-    // Find the region containing the drawing.
-    for (let y = 0; y < canvas.height; y++) {
-        for (let x = 0; x < canvas.width; x++) {
-            const i = (y * canvas.width + x) * 4;
-
-            const gray = (
-                pixels[i] +
-                pixels[i + 1] +
-                pixels[i + 2]
-            ) / 3;
-
-            if (gray < 200) {
-                left = Math.min(left, x);
-                right = Math.max(right, x);
-                top = Math.min(top, y);
-                bottom = Math.max(bottom, y);
-            }
-        }
-    }
-
-    // Handle empty drawings.
-    if (right < left || bottom < top) {
-        return JSON.stringify([
-            { label: "blank drawing", confidence: 0 }
-        ]);
-    }
-
-    // Create the model's 28 x 28 input canvas.
     const small = document.createElement("canvas");
     small.width = 28;
     small.height = 28;
 
-    const smallCtx = small.getContext("2d");
+    // High-quality resizing using Pica.
+    const resizer = await getSketchResizer();
 
-    smallCtx.imageSmoothingEnabled = true;
-    smallCtx.imageSmoothingQuality = "high";
+    await resizer.resize(canvas, small);
 
-    const w = right - left + 1;
-    const h = bottom - top + 1;
+    // Black background, white strokes, values in [0, 1].
+    const input = tf.tidy(() =>
+        tf.browser.fromPixels(small, 1)
+            .toFloat()
+            .div(255)
+            .neg()
+            .add(1)
+            .expandDims(0)
+    );
 
-    // Test the original canvas and five centered sizes.
-    const sizes = [null, 18, 20, 22, 24, 26];
+    let output;
 
-    const scores = new Array(labels.length).fill(0);
+    try {
+        output = model.predict(input);
 
-    for (const size of sizes) {
-        smallCtx.fillStyle = "white";
-        smallCtx.fillRect(0, 0, 28, 28);
+        const scores = Array.from(await output.data());
 
-        if (size === null) {
-            // Original full-canvas resizing.
-            smallCtx.drawImage(canvas, 0, 0, 28, 28);
-        } else {
-            // Crop and center while preserving aspect ratio.
-            const scale = size / Math.max(w, h);
+        if (scores.length !== labels.length) {
+            throw new Error("Sketch model label mismatch.");
+        }
 
-            const newW = w * scale;
-            const newH = h * scale;
+        const categories = JSON.parse(categoriesJSON);
 
-            smallCtx.drawImage(
-                canvas,
-                left, top, w, h,
-                (28 - newW) / 2,
-                (28 - newH) / 2,
-                newW, newH
+        let results = labels.map((label, i) => ({
+            label: label,
+            confidence: scores[i]
+        }));
+
+        if (categories !== null) {
+            results = results.filter(
+                item => categories.includes(item.label)
             );
         }
 
-        // Convert white background to 0 and black ink to 1.
-        const input = tf.tidy(() => {
-            return tf.browser.fromPixels(small, 1)
-                .toFloat()
-                .div(255)
-                .neg()
-                .add(1)
-                .expandDims(0);
-        });
+        if (results.length === 0) {
+            throw new Error("No matching sketch categories.");
+        }
 
-        let output;
+        results.sort(
+            (a, b) => b.confidence - a.confidence
+        );
 
-        try {
-            output = model.predict(input);
+        return JSON.stringify(
+            results.slice(0, Math.max(1, topK))
+        );
+    } finally {
+        input.dispose();
 
-            const prediction = await output.data();
-
-            if (prediction.length !== labels.length) {
-                throw new Error("Sketch model label mismatch.");
-            }
-
-            // Average the predictions across all sizes.
-            for (let i = 0; i < scores.length; i++) {
-                scores[i] += prediction[i] / sizes.length;
-            }
-        } finally {
-            input.dispose();
-
-            if (output) {
-                output.dispose();
-            }
+        if (output) {
+            output.dispose();
         }
     }
-
-    const categories = JSON.parse(categoriesJSON);
-
-    let results = scores.map((score, i) => ({
-        label: labels[i],
-        confidence: score
-    }));
-
-    if (categories !== null) {
-        results = results.filter(
-            item => categories.includes(item.label)
-        );
-    }
-
-    if (results.length === 0) {
-        throw new Error("No matching sketch categories.");
-    }
-
-    results.sort(
-        (a, b) => b.confidence - a.confidence
-    );
-
-    return JSON.stringify(
-        results.slice(0, Math.max(1, topK))
-    );
 }
 
 
