@@ -3684,6 +3684,7 @@ del _pyrun_install_net
       class Image:
           def __init__(self, data):
               self.data = data.convert("RGB")
+              self.normalized = None
   
           @property
           def width(self):
@@ -3818,11 +3819,23 @@ del _pyrun_install_net
           return Image(PILImage.open(BytesIO(data)))
   
       def canvas(width=400, height=400):
-          encoded = run_sync(
+          import json
+  
+          response = run_sync(
               bridge.drawImage(width, height)
           )
-          data = base64.b64decode(str(encoded))
-          return Image(PILImage.open(BytesIO(data)))
+  
+          result = json.loads(str(response))
+  
+          data = base64.b64decode(result["image"])
+  
+          photo = Image(
+              PILImage.open(BytesIO(data))
+          )
+  
+          photo.normalized = result["normalized"]
+  
+          return photo
   
       mod = types.ModuleType("image")
       mod.Image = Image
@@ -3912,9 +3925,14 @@ del _pyrun_install_net
           return result
 
       def sketch(photo, top_k=1, categories=None):
+          encoded = photo.normalized
+  
+          if encoded is None:
+              encoded = photo.to_base64()
+  
           result = run_sync(
               bridge.classifySketch(
-                  photo.to_base64(),
+                  encoded,
                   top_k,
                   json.dumps(categories)
               )
