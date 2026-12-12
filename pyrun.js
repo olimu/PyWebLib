@@ -3889,27 +3889,27 @@ del _pyrun_install_net
               )
               for item in json.loads(str(result))
           ]
-
-          def draw_boxes(photo, objects, color="red"):
-        result = photo.copy()
-
-        for obj in objects:
-            result.box(
-                obj.x,
-                obj.y,
-                obj.width,
-                obj.height,
-                color
-            )
-
-            result.text(
-                obj.x,
-                max(0, obj.y - 20),
-                obj.label,
-                color
-            )
-
-        return result
+  
+      def draw_boxes(photo, objects, color="red"):
+          result = photo.copy()
+  
+          for obj in objects:
+              result.box(
+                  obj.x,
+                  obj.y,
+                  obj.width,
+                  obj.height,
+                  color
+              )
+  
+              result.text(
+                  obj.x,
+                  max(0, obj.y - 20),
+                  obj.label,
+                  color
+              )
+  
+          return result
   
       mod = types.ModuleType("vision")
       mod.classify = classify
