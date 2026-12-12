@@ -3911,10 +3911,12 @@ del _pyrun_install_net
   
           return result
 
-      def sketch(photo, top_k=1):
+      def sketch(photo, top_k=1, categories=None):
           result = run_sync(
               bridge.classifySketch(
-                  photo.to_base64(), top_k
+                  photo.to_base64(),
+                  top_k,
+                  json.dumps(categories)
               )
           )
   
