@@ -510,7 +510,7 @@ export function drawImage(width = 400, height = 400) {
 
             const p = position(event);
 
-            currentStroke = [p];
+            currentStroke = [[p.x, p.y]];
             strokes.push(currentStroke);
 
             ctx.strokeStyle = color.value;
@@ -535,7 +535,7 @@ export function drawImage(width = 400, height = 400) {
             const p = position(event);
 
             if (currentStroke) {
-                currentStroke.push([x, y]);
+                currentStroke.push([p.x, p.y]);
             }
 
             ctx.lineTo(p.x, p.y);
@@ -562,43 +562,38 @@ export function drawImage(width = 400, height = 400) {
 
         
 
-        // const reset = createButton("Clear", controls);
-        // reset.onclick = clear;
-        button("Clear", () => {
+        const reset = createButton("Clear", controls);
+
+        reset.onclick = () => {
             clear();
             strokes = [];
             currentStroke = null;
             drawing = false;
-        });
-
-        // const done = createButton("Done", controls);
-
-        // done.onclick = () => {
-        //     const result = canvas
-        //         .toDataURL("image/png")
-        //         .split(",")[1];
-
-        //     panel.close();
-        //     panel.remove();
-
-        //     resolve(result);
-        // };
-
-
-        button("Done", () => {
-            const encoded = canvas
-                .toDataURL("image/png")
-                .split(",")[1];
+        };
         
-            const normalized = rasterizeStrokes(strokes);
+        const done = createButton("Done", controls);
         
-            panel.remove();
+        done.onclick = () => {
+            try {
+                const encoded = canvas
+                    .toDataURL("image/png")
+                    .split(",")[1];
         
-            resolve(JSON.stringify({
-                image: encoded,
-                normalized: normalized
-            }));
-        });
+                const normalized = rasterizeStrokes(strokes);
+        
+                panel.close();
+                panel.remove();
+        
+                resolve(JSON.stringify({
+                    image: encoded,
+                    normalized: normalized
+                }));
+            } catch (error) {
+                panel.close();
+                panel.remove();
+                reject(error);
+            }
+        };
 
 
 
