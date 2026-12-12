@@ -6,30 +6,11 @@ let sketchModelPromise = null;
 async function loadSketchModel() {
     if (!sketchModelPromise) {
         sketchModelPromise = (async () => {
-            if (!window.tf) {
-                await new Promise((resolve, reject) => {
-                    const script = document.createElement("script");
+            await loadTensorFlow();
 
-                    script.src =
-                        "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js";
-
-                    script.onload = resolve;
-                    script.onerror = reject;
-
-                    document.head.appendChild(script);
-                });
-            }
-
-            await window.tf.ready();
-
-            // const base = new URL(
-            //     "./sketch_model/",
-            //     import.meta.url
-            // );
             const base = new URL(
                 "https://raw.githubusercontent.com/olimu/PyWebLib/main/runtime/sketch_model/"
             );
-            
 
             const model = await window.tf.loadLayersModel(
                 new URL("model.json", base).href
@@ -55,14 +36,16 @@ async function loadSketchModel() {
     return sketchModelPromise;
 }
 
-
 let sketchResizerPromise = null;
 
 function getSketchResizer() {
     if (!sketchResizerPromise) {
         sketchResizerPromise = import(
             "https://cdn.jsdelivr.net/npm/pica@9.0.1/+esm"
-        ).then(module => module.default());
+        ).then(module => module.default()).catch(error => {
+            sketchResizerPromise = null;
+            throw error;
+        });
     }
 
     return sketchResizerPromise;
@@ -93,19 +76,6 @@ export async function classifySketch(
     const resizer = await getSketchResizer();
 
     await resizer.resize(canvas, small);
-
-    // const preview = document.createElement("canvas");
-    // preview.width = 280;
-    // preview.height = 280;
-    
-    // const previewCtx = preview.getContext("2d");
-    // previewCtx.imageSmoothingEnabled = false;
-    
-    // previewCtx.drawImage(small, 0, 0, 280, 280);
-    
-    // await showImage(
-    //     preview.toDataURL("image/png").split(",")[1]
-    // );
 
     // Black background, white strokes, values in [0, 1].
     const input = tf.tidy(() =>
@@ -161,7 +131,6 @@ export async function classifySketch(
     }
 }
 
-
 export function setOutput(element) {
     outputPanel = element;
 }
@@ -195,9 +164,11 @@ function loadScript(url) {
 }
 
 async function loadTensorFlow() {
-    await loadScript(
-        CDN + "@tensorflow/tfjs@4.22.0/dist/tf.min.js"
-    );
+    if (!window.tf) {
+        await loadScript(
+            CDN + "@tensorflow/tfjs@4.22.0/dist/tf.min.js"
+        );
+    }
 
     await window.tf.ready();
 }
@@ -388,9 +359,27 @@ export function uploadImage() {
     });
 }
 
-export function drawImage(width = 400, height = 400) {
+let cancelDrawing = null;
+export function drawImage(width = 400, height = 400, prompt = "Draw something!", host = null) {
     return new Promise((resolve, reject) => {
-        const panel = createPanel("Draw something!");
+        const panel = host ? document.createElement("section") : createPanel(String(prompt));
+        if (host) {
+            panel.style.cssText = "padding:12px;background:#203c32;color:white;text-align:center;border-radius:10px;";
+            const heading = document.createElement("h3");
+            heading.textContent = String(prompt);
+            panel.appendChild(heading);
+            host.appendChild(panel);
+        }
+        let completed = false;
+        function finish(value, error) {
+            if (completed) return;
+            completed = true;
+            cancelDrawing = null;
+            if (!host) panel.close();
+            panel.remove();
+            if (error) reject(error); else resolve(value);
+        }
+        cancelDrawing = () => finish(null, new Error("Drawing cancelled."));
 
         const canvas = document.createElement("canvas");
 
@@ -402,6 +391,7 @@ export function drawImage(width = 400, height = 400) {
             1, Math.min(1024, Math.round(height))
         );
 
+        canvas.style.cssText = "display:block;max-width:100%;height:auto;margin:8px auto;touch-action:none;background:white;";
         panel.appendChild(canvas);
 
         const ctx = canvas.getContext("2d");
@@ -492,27 +482,18 @@ export function drawImage(width = 400, height = 400) {
 
             ctx.lineTo(p.x, p.y);
             ctx.stroke();
-        
+
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
         };
 
-        // canvas.onpointerup = () => {
-        //     drawing = false;
-        // };
-
-        // canvas.onpointercancel = () => {
-        //     drawing = false;
-        // };
         function finishStroke() {
             drawing = false;
             currentStroke = null;
         }
-        
+
         canvas.addEventListener("pointerup", finishStroke);
         canvas.addEventListener("pointercancel", finishStroke);
-
-        
 
         const reset = createButton("Clear", controls);
 
@@ -522,44 +503,34 @@ export function drawImage(width = 400, height = 400) {
             currentStroke = null;
             drawing = false;
         };
-        
+
         const done = createButton("Done", controls);
-        
+
         done.onclick = () => {
             try {
                 const encoded = canvas
                     .toDataURL("image/png")
                     .split(",")[1];
-        
+
                 const normalized = rasterizeStrokes(strokes);
-        
-                panel.close();
-                panel.remove();
-        
-                resolve(JSON.stringify({
+
+                finish(JSON.stringify({
                     image: encoded,
                     normalized: normalized
                 }));
             } catch (error) {
-                panel.close();
-                panel.remove();
-                reject(error);
+                finish(null, error);
             }
         };
 
-
-
-        
         panel.oncancel = event => {
             event.preventDefault();
 
-            panel.close();
-            panel.remove();
-
-            reject(new Error("Drawing cancelled."));
+            finish(null, new Error("Drawing cancelled."));
         };
 
-        panel.showModal();
+        if (!host) panel.showModal();
+        else panel.scrollIntoView({block: "nearest"});
     });
 }
 
@@ -658,3 +629,5 @@ function rasterizeStrokes(strokes, thickness = 10) {
 
     return canvas.toDataURL("image/png").split(",")[1];
 }
+
+export function cancelActiveDrawing() { if (cancelDrawing) cancelDrawing(); }
