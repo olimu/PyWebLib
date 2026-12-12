@@ -548,6 +548,10 @@ export async function classifyImage(encoded, topK = 1) {
         img, Math.max(1, Math.min(10, topK))
     );
 
+    await showImage(
+        small.toDataURL("image/png").split(",")[1]
+    );
+    
     return JSON.stringify(predictions);
 }
 
