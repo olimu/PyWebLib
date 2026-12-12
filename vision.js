@@ -63,7 +63,6 @@ export async function classifySketch(encoded, topK = 1) {
     const tf = window.tf;
 
     const canvas = document.createElement("canvas");
-
     canvas.width = img.width;
     canvas.height = img.height;
 
@@ -102,79 +101,100 @@ export async function classifySketch(encoded, topK = 1) {
         }
     }
 
+    // Handle empty drawings.
     if (right < left || bottom < top) {
         return JSON.stringify([
             { label: "blank drawing", confidence: 0 }
         ]);
     }
 
-    // Center the drawing on a 28 x 28 canvas.
+    // Create the model's 28 x 28 input canvas.
     const small = document.createElement("canvas");
     small.width = 28;
     small.height = 28;
 
     const smallCtx = small.getContext("2d");
 
-    smallCtx.fillStyle = "white";
-    smallCtx.fillRect(0, 0, 28, 28);
+    smallCtx.imageSmoothingEnabled = true;
+    smallCtx.imageSmoothingQuality = "high";
 
     const w = right - left + 1;
     const h = bottom - top + 1;
 
-    const scale = 24 / Math.max(w, h);
+    // Test the original canvas and five centered sizes.
+    const sizes = [null, 18, 20, 22, 24, 26];
 
-    const newW = w * scale;
-    const newH = h * scale;
+    const scores = new Array(labels.length).fill(0);
 
-    // smallCtx.drawImage(
-    //     canvas,
-    //     left, top, w, h,
-    //     (28 - newW) / 2,
-    //     (28 - newH) / 2,
-    //     newW, newH
-    // );
-    smallCtx.drawImage(canvas, 0, 0, 28, 28);
+    for (const size of sizes) {
+        smallCtx.fillStyle = "white";
+        smallCtx.fillRect(0, 0, 28, 28);
 
-    // Prepare the model input.
-    const input = tf.tidy(() => {
-        return tf.browser.fromPixels(small, 1)
-            .toFloat()
-            .div(255)
-            .neg()
-            .add(1)
-            .expandDims(0);
-    });
+        if (size === null) {
+            // Original full-canvas resizing.
+            smallCtx.drawImage(canvas, 0, 0, 28, 28);
+        } else {
+            // Crop and center while preserving aspect ratio.
+            const scale = size / Math.max(w, h);
 
-    let output;
+            const newW = w * scale;
+            const newH = h * scale;
 
-    try {
-        output = model.predict(input);
-
-        const scores = Array.from(await output.data());
-
-        if (scores.length !== labels.length) {
-            throw new Error("Sketch model label mismatch.");
+            smallCtx.drawImage(
+                canvas,
+                left, top, w, h,
+                (28 - newW) / 2,
+                (28 - newH) / 2,
+                newW, newH
+            );
         }
 
-        const results = scores.map((score, i) => ({
-            label: labels[i],
-            confidence: score
-        }));
+        // Convert white background to 0 and black ink to 1.
+        const input = tf.tidy(() => {
+            return tf.browser.fromPixels(small, 1)
+                .toFloat()
+                .div(255)
+                .neg()
+                .add(1)
+                .expandDims(0);
+        });
 
-        results.sort(
-            (a, b) => b.confidence - a.confidence
-        );
+        let output;
 
-        return JSON.stringify(
-            results.slice(0, Math.max(1, topK))
-        );
-    } finally {
-        input.dispose();
+        try {
+            output = model.predict(input);
 
-        if (output) {
-            output.dispose();
+            const prediction = await output.data();
+
+            if (prediction.length !== labels.length) {
+                throw new Error("Sketch model label mismatch.");
+            }
+
+            // Average the predictions across all sizes.
+            for (let i = 0; i < scores.length; i++) {
+                scores[i] += prediction[i] / sizes.length;
+            }
+        } finally {
+            input.dispose();
+
+            if (output) {
+                output.dispose();
+            }
         }
     }
+
+    const results = scores.map((score, i) => ({
+        label: labels[i],
+        confidence: score
+    }));
+
+    results.sort(
+        (a, b) => b.confidence - a.confidence
+    );
+
+    return JSON.stringify(
+        results.slice(0, Math.max(1, topK))
+    );
 }
 
 
@@ -548,10 +568,6 @@ export async function classifyImage(encoded, topK = 1) {
         img, Math.max(1, Math.min(10, topK))
     );
 
-    await showImage(
-        small.toDataURL("image/png").split(",")[1]
-    );
-    
     return JSON.stringify(predictions);
 }
 
