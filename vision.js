@@ -126,13 +126,14 @@ export async function classifySketch(encoded, topK = 1) {
     const newW = w * scale;
     const newH = h * scale;
 
-    smallCtx.drawImage(
-        canvas,
-        left, top, w, h,
-        (28 - newW) / 2,
-        (28 - newH) / 2,
-        newW, newH
-    );
+    // smallCtx.drawImage(
+    //     canvas,
+    //     left, top, w, h,
+    //     (28 - newW) / 2,
+    //     (28 - newH) / 2,
+    //     newW, newH
+    // );
+    smallCtx.drawImage(canvas, 0, 0, 28, 28);
 
     // Prepare the model input.
     const input = tf.tidy(() => {
@@ -451,7 +452,7 @@ export function drawImage(width = 400, height = 400) {
         brush.type = "range";
         brush.min = "1";
         brush.max = "30";
-        brush.value = "6";
+        brush.value = "18";
 
         controls.appendChild(brush);
 
