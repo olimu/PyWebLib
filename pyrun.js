@@ -3910,11 +3910,32 @@ del _pyrun_install_net
               )
   
           return result
+
+      def sketch(photo, top_k=1):
+          result = run_sync(
+              bridge.classifySketch(
+                  photo.to_base64(), top_k
+              )
+          )
+  
+          predictions = [
+              Prediction(
+                  item["label"],
+                  item["confidence"]
+              )
+              for item in json.loads(str(result))
+          ]
+  
+          if top_k == 1:
+              return predictions[0]
+  
+          return predictions
   
       mod = types.ModuleType("vision")
       mod.classify = classify
       mod.detect = detect
       mod.draw_boxes = draw_boxes
+      mod.sketch = sketch
       mod.Prediction = Prediction
       mod.Detection = Detection
   
