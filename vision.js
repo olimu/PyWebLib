@@ -56,7 +56,7 @@ async function loadSketchModel() {
 }
 
 
-export async function classifySketch(encoded, topK = 1) {
+export async function classifySketch(encoded, topK = 1, categoriesJSON = "null") {
     const { model, labels } = await loadSketchModel();
 
     const img = await decodeImage(encoded);
@@ -183,10 +183,22 @@ export async function classifySketch(encoded, topK = 1) {
         }
     }
 
-    const results = scores.map((score, i) => ({
+    const categories = JSON.parse(categoriesJSON);
+
+    let results = scores.map((score, i) => ({
         label: labels[i],
         confidence: score
     }));
+
+    if (categories !== null) {
+        results = results.filter(
+            item => categories.includes(item.label)
+        );
+    }
+
+    if (results.length === 0) {
+        throw new Error("No matching sketch categories.");
+    }
 
     results.sort(
         (a, b) => b.confidence - a.confidence
