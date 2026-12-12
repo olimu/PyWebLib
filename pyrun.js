@@ -3668,28 +3668,216 @@ del _pyrun_install_net
   
       py.registerJsModule("pyweblib_vision", bridge);
   
-      for (const name of ["image", "vision"]) {
-          const response = await fetch(
-              "/runtime/" + name + ".txt"
-          );
-  
-          if (!response.ok) {
-              throw new Error(
-                  "Could not load " + response.url +
-                  " (HTTP " + response.status + ")"
-              );
-          }
-  
-          py.FS.writeFile(
-              "/home/pyodide/" + name + ".py",
-              await response.text()
-          );
-      }
-  
       await py.runPythonAsync(`
   import sys
-  if "/home/pyodide" not in sys.path:
-      sys.path.insert(0, "/home/pyodide")
+  import types
+  
+  def _install_image():
+      from PIL import Image as PILImage
+      from PIL import ImageDraw, ImageOps, ImageFilter
+      from io import BytesIO
+      from pyodide.ffi import run_sync
+      import pyweblib_vision as bridge
+      import base64
+  
+      class Image:
+          def __init__(self, data):
+              self.data = data.convert("RGB")
+  
+          @property
+          def width(self):
+              return self.data.width
+  
+          @property
+          def height(self):
+              return self.data.height
+  
+          def get_pixel(self, x, y):
+              return self.data.getpixel((int(x), int(y)))
+  
+          def set_pixel(self, x, y, r, g, b):
+              color = tuple(
+                  max(0, min(255, int(v)))
+                  for v in (r, g, b)
+              )
+              self.data.putpixel((int(x), int(y)), color)
+  
+          def copy(self):
+              return Image(self.data.copy())
+  
+          def grayscale(self):
+              self.data = ImageOps.grayscale(
+                  self.data
+              ).convert("RGB")
+              return self
+  
+          def invert(self):
+              self.data = ImageOps.invert(self.data)
+              return self
+  
+          def blur(self, radius=2):
+              self.data = self.data.filter(
+                  ImageFilter.GaussianBlur(radius)
+              )
+              return self
+  
+          def edges(self):
+              self.data = self.data.filter(
+                  ImageFilter.FIND_EDGES
+              )
+              return self
+  
+          def resize(self, width, height):
+              self.data = self.data.resize(
+                  (int(width), int(height))
+              )
+              return self
+  
+          def rotate(self, degrees):
+              self.data = self.data.rotate(
+                  degrees, expand=True
+              )
+              return self
+  
+          def flip(self):
+              self.data = ImageOps.mirror(self.data)
+              return self
+  
+          def crop(self, x, y, width, height):
+              self.data = self.data.crop(
+                  (x, y, x + width, y + height)
+              )
+              return self
+  
+          def rectangle(self, x, y, width, height, color):
+              ImageDraw.Draw(self.data).rectangle(
+                  (x, y, x + width, y + height),
+                  fill=color
+              )
+  
+          def circle(self, x, y, radius, color):
+              ImageDraw.Draw(self.data).ellipse(
+                  (x-radius, y-radius, x+radius, y+radius),
+                  fill=color
+              )
+  
+          def line(self, x1, y1, x2, y2,
+                   color="black", width=1):
+              ImageDraw.Draw(self.data).line(
+                  (x1, y1, x2, y2),
+                  fill=color,
+                  width=width
+              )
+  
+          def to_base64(self):
+              buffer = BytesIO()
+              self.data.save(buffer, format="PNG")
+              return base64.b64encode(
+                  buffer.getvalue()
+              ).decode("ascii")
+  
+          def show(self):
+              run_sync(bridge.showImage(self.to_base64()))
+  
+      def new(width=400, height=400, color="white"):
+          return Image(
+              PILImage.new("RGB", (width, height), color)
+          )
+  
+      def load(filename):
+          return Image(PILImage.open(filename))
+  
+      def upload():
+          encoded = run_sync(bridge.uploadImage())
+          data = base64.b64decode(str(encoded))
+          return Image(PILImage.open(BytesIO(data)))
+  
+      def canvas(width=400, height=400):
+          encoded = run_sync(
+              bridge.drawImage(width, height)
+          )
+          data = base64.b64decode(str(encoded))
+          return Image(PILImage.open(BytesIO(data)))
+  
+      mod = types.ModuleType("image")
+      mod.Image = Image
+      mod.new = new
+      mod.load = load
+      mod.upload = upload
+      mod.canvas = canvas
+  
+      sys.modules["image"] = mod
+  
+  
+  def _install_vision():
+      import json
+      from pyodide.ffi import run_sync
+      import pyweblib_vision as bridge
+  
+      class Prediction:
+          def __init__(self, label, confidence):
+              self.label = label
+              self.confidence = confidence
+  
+      class Detection:
+          def __init__(self, label, confidence,
+                       x, y, width, height):
+              self.label = label
+              self.confidence = confidence
+              self.x = x
+              self.y = y
+              self.width = width
+              self.height = height
+  
+      def classify(photo, top_k=1):
+          result = run_sync(
+              bridge.classifyImage(
+                  photo.to_base64(), top_k
+              )
+          )
+  
+          predictions = [
+              Prediction(
+                  item["className"],
+                  item["probability"]
+              )
+              for item in json.loads(str(result))
+          ]
+  
+          if top_k == 1:
+              return predictions[0]
+  
+          return predictions
+  
+      def detect(photo, confidence=0.5):
+          result = run_sync(
+              bridge.detectObjects(
+                  photo.to_base64(), confidence
+              )
+          )
+  
+          return [
+              Detection(
+                  item["class"],
+                  item["score"],
+                  *item["bbox"]
+              )
+              for item in json.loads(str(result))
+          ]
+  
+      mod = types.ModuleType("vision")
+      mod.classify = classify
+      mod.detect = detect
+      mod.Prediction = Prediction
+      mod.Detection = Detection
+  
+      sys.modules["vision"] = mod
+  
+  
+  _install_image()
+  _install_vision()
+  
+  del _install_image, _install_vision
   `);
   }
   
