@@ -494,13 +494,13 @@ export function drawImage(width = 400, height = 400) {
         canvas.onpointermove = event => {
             if (!drawing) return;
 
-            const p = position(event);
+            const [x, y] = position(event);
 
-            ctx.lineTo(p.x, p.y);
+            ctx.lineTo(x, y);
             ctx.stroke();
-
+        
             ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
+            ctx.moveTo(x, y);
         };
 
         canvas.onpointerup = () => {
