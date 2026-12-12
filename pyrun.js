@@ -3925,10 +3925,7 @@ del _pyrun_install_net
           return result
 
       def sketch(photo, top_k=1, categories=None):
-          encoded = photo.normalized
-  
-          if encoded is None:
-              encoded = photo.to_base64()
+          encoded = photo.to_base64()
   
           result = run_sync(
               bridge.classifySketch(
