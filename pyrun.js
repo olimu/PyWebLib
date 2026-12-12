@@ -3668,8 +3668,10 @@ del _pyrun_install_net
   
       py.registerJsModule("pyweblib_vision", bridge);
   
-      for (const filename of ["image.py", "vision.py"]) {
-          const response = await fetch("/runtime/" + filename);
+      for (const name of ["image", "vision"]) {
+          const response = await fetch(
+              "/runtime/" + name + ".txt"
+          );
   
           if (!response.ok) {
               throw new Error(
@@ -3679,7 +3681,7 @@ del _pyrun_install_net
           }
   
           py.FS.writeFile(
-              "/home/pyodide/" + filename,
+              "/home/pyodide/" + name + ".py",
               await response.text()
           );
       }
