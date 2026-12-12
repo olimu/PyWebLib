@@ -3663,6 +3663,7 @@ del _pyrun_install_net
   
   async function installVision(py) {
       const bridge = await import("./vision.js");
+      bridge.setOutput(active.opts.output);
   
       await py.loadPackage("pillow");
   
