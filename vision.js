@@ -468,6 +468,9 @@ export function drawImage(width = 400, height = 400) {
 
         let drawing = false;
 
+        let strokes = [];
+        let currentStroke = null;
+
         const controls = document.createElement("div");
         controls.className = "vision-controls";
         panel.appendChild(controls);
@@ -507,6 +510,9 @@ export function drawImage(width = 400, height = 400) {
 
             const p = position(event);
 
+            currentStroke = [p];
+            strokes.push(currentStroke);
+
             ctx.strokeStyle = color.value;
             ctx.fillStyle = color.value;
             ctx.lineWidth = Number(brush.value);
@@ -528,6 +534,10 @@ export function drawImage(width = 400, height = 400) {
 
             const p = position(event);
 
+            if (currentStroke) {
+                currentStroke.push([x, y]);
+            }
+
             ctx.lineTo(p.x, p.y);
             ctx.stroke();
         
@@ -535,30 +545,64 @@ export function drawImage(width = 400, height = 400) {
             ctx.moveTo(p.x, p.y);
         };
 
-        canvas.onpointerup = () => {
+        // canvas.onpointerup = () => {
+        //     drawing = false;
+        // };
+
+        // canvas.onpointercancel = () => {
+        //     drawing = false;
+        // };
+        function finishStroke() {
             drawing = false;
-        };
+            currentStroke = null;
+        }
+        
+        canvas.addEventListener("pointerup", finishStroke);
+        canvas.addEventListener("pointercancel", finishStroke);
 
-        canvas.onpointercancel = () => {
+        
+
+        // const reset = createButton("Clear", controls);
+        // reset.onclick = clear;
+        button("Clear", () => {
+            clear();
+            strokes = [];
+            currentStroke = null;
             drawing = false;
-        };
+        });
 
-        const reset = createButton("Clear", controls);
-        reset.onclick = clear;
+        // const done = createButton("Done", controls);
 
-        const done = createButton("Done", controls);
+        // done.onclick = () => {
+        //     const result = canvas
+        //         .toDataURL("image/png")
+        //         .split(",")[1];
 
-        done.onclick = () => {
-            const result = canvas
+        //     panel.close();
+        //     panel.remove();
+
+        //     resolve(result);
+        // };
+
+
+        button("Done", () => {
+            const encoded = canvas
                 .toDataURL("image/png")
                 .split(",")[1];
-
-            panel.close();
+        
+            const normalized = rasterizeStrokes(strokes);
+        
             panel.remove();
+        
+            resolve(JSON.stringify({
+                image: encoded,
+                normalized: normalized
+            }));
+        });
 
-            resolve(result);
-        };
 
+
+        
         panel.oncancel = event => {
             event.preventDefault();
 
@@ -592,4 +636,78 @@ export async function detectObjects(encoded, confidence = 0.5) {
     );
 
     return JSON.stringify(predictions);
+}
+
+function rasterizeStrokes(strokes) {
+    const canvas = document.createElement("canvas");
+
+    canvas.width = 280;
+    canvas.height = 280;
+
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, 280, 280);
+
+    const points = strokes.flat();
+
+    if (points.length === 0) {
+        return canvas.toDataURL("image/png").split(",")[1];
+    }
+
+    let left = Infinity;
+    let right = -Infinity;
+    let top = Infinity;
+    let bottom = -Infinity;
+
+    for (const [x, y] of points) {
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+    }
+
+    const w = right - left;
+    const h = bottom - top;
+
+    const scale = 220 / Math.max(w, h, 1);
+
+    const offsetX = (280 - w * scale) / 2;
+    const offsetY = (280 - h * scale) / 2;
+
+    ctx.strokeStyle = "black";
+    ctx.fillStyle = "black";
+    ctx.lineWidth = 10;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    for (const stroke of strokes) {
+        if (stroke.length === 0) continue;
+
+        ctx.beginPath();
+
+        for (let i = 0; i < stroke.length; i++) {
+            const x = (stroke[i][0] - left) * scale + offsetX;
+            const y = (stroke[i][1] - top) * scale + offsetY;
+
+            if (i === 0) {
+                ctx.moveTo(x, y);
+            } else {
+                ctx.lineTo(x, y);
+            }
+        }
+
+        ctx.stroke();
+
+        if (stroke.length === 1) {
+            const x = (stroke[0][0] - left) * scale + offsetX;
+            const y = (stroke[0][1] - top) * scale + offsetY;
+
+            ctx.beginPath();
+            ctx.arc(x, y, 5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    return canvas.toDataURL("image/png").split(",")[1];
 }
