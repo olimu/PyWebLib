@@ -1,5 +1,10 @@
 let mobilenetModel = null;
 let detectionModel = null;
+let outputPanel = null;
+
+export function setOutput(element) {
+    outputPanel = element;
+}
 
 const CDN = "https://cdn.jsdelivr.net/npm/";
 
@@ -119,28 +124,21 @@ function createButton(text, parent) {
 }
 
 export async function showImage(encoded) {
+    if (!outputPanel) {
+        throw new Error("Image output is not initialized.");
+    }
+
     const img = await decodeImage(encoded);
 
-    return new Promise(resolve => {
-        const panel = createPanel("Image");
+    img.className = "vision-output-image";
+    img.alt = "Python generated image";
 
-        panel.appendChild(img);
+    outputPanel.appendChild(img);
+    outputPanel.appendChild(
+        document.createTextNode("\n")
+    );
 
-        const controls = document.createElement("div");
-        controls.className = "vision-controls";
-        panel.appendChild(controls);
-
-        const close = createButton("Close", controls);
-
-        close.onclick = () => panel.close();
-
-        panel.onclose = () => {
-            panel.remove();
-            resolve();
-        };
-
-        panel.showModal();
-    });
+    outputPanel.scrollTop = outputPanel.scrollHeight;
 }
 
 export function uploadImage() {
