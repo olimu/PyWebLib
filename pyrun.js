@@ -1164,6 +1164,16 @@ def _pyrun_install_game():
                              "sprites": arr, "banner": shown, "ink": ink,
                              "debug": W["debug"]}))
 
+    def draw(width=320, height=320, prompt="Draw something!"):
+        import image
+        _draw()
+        return image.canvas(width, height, prompt, _game=True)
+
+    def clear():
+        _sprites.clear()
+        wipe()
+        _draw()
+
     def frame(fps=30):
         W["tick"] += 1
         _draw()
@@ -1218,6 +1228,8 @@ def _pyrun_install_game():
         _io.reset()
 
     mod = types.ModuleType("game")
+    mod.draw = draw
+    mod.clear = clear
     mod.window = window
     mod.background = background
     mod.sprite = sprite
@@ -3661,13 +3673,23 @@ del _pyrun_install_net
   }
 
   
+  let visionBridge = null;
   async function installVision(py) {
       const bridge = await import("./vision.js");
+      visionBridge = bridge;
       bridge.setOutput(active.opts.output);
   
       await py.loadPackage("pillow");
   
-      py.registerJsModule("pyweblib_vision", bridge);
+      py.registerJsModule("pyweblib_vision", {
+          ...bridge,
+          drawInGame: (w, h, prompt) => {
+              const c = gameCtx();
+              if (!c || !gamePlaying) throw new Error("Call game.window() first.");
+              const host = c.canvas.closest(".game-stage") || c.canvas.parentElement;
+              return bridge.drawImage(w, h, prompt, host);
+          }
+      });
   
       await py.runPythonAsync(`
   import sys
@@ -3818,11 +3840,11 @@ del _pyrun_install_net
           data = base64.b64decode(str(encoded))
           return Image(PILImage.open(BytesIO(data)))
   
-      def canvas(width=400, height=400):
+      def canvas(width=400, height=400, prompt="Draw something!", _game=False):
           import json
   
           response = run_sync(
-              bridge.drawImage(width, height)
+              bridge.drawInGame(width, height, str(prompt)) if _game else bridge.drawImage(width, height, str(prompt))
           )
   
           result = json.loads(str(response))
@@ -4115,6 +4137,7 @@ del _pyrun_install_net
     function stop() {
       if (!running) return;
       stopRequested = true;
+      if (visionBridge) visionBridge.cancelActiveDrawing();
       gamePlaying = false; // a game loop checking game.playing() exits cleanly
       if (pendingReject) {
         const r = pendingReject;
