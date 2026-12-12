@@ -22,10 +22,14 @@ async function loadSketchModel() {
 
             await window.tf.ready();
 
+            // const base = new URL(
+            //     "./sketch_model/",
+            //     import.meta.url
+            // );
             const base = new URL(
-                "./sketch_model/",
-                import.meta.url
+                "https://raw.githubusercontent.com/olimu/PyWebLib/main/runtime/sketch_model/"
             );
+            
 
             const model = await window.tf.loadLayersModel(
                 new URL("model.json", base).href
