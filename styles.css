@@ -1773,4 +1773,5 @@ body.sandbox-maxed { overflow: hidden; }
     object-fit: contain;
     border-radius: 8px;
     margin: 10px 0;
+    image-rendering: pixelated;
 }
