@@ -532,17 +532,6 @@ export function drawImage(width = 400, height = 400) {
                     .split(",")[1];
         
                 const normalized = rasterizeStrokes(strokes);
-
-                for (const thickness of [10, 15, 20, 25, 30]) {
-                    const encoded = rasterizeStrokes(strokes, thickness);
-                
-                    classifySketch(encoded, 5).then(result => {
-                        console.log(
-                            "Thickness:", thickness,
-                            JSON.parse(result)
-                        );
-                    });
-                }
         
                 panel.close();
                 panel.remove();
