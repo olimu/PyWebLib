@@ -1,6 +1,177 @@
 let mobilenetModel = null;
 let detectionModel = null;
 let outputPanel = null;
+let sketchModelPromise = null;
+
+async function loadSketchModel() {
+    if (!sketchModelPromise) {
+        sketchModelPromise = (async () => {
+            if (!window.tf) {
+                await new Promise((resolve, reject) => {
+                    const script = document.createElement("script");
+
+                    script.src =
+                        "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js";
+
+                    script.onload = resolve;
+                    script.onerror = reject;
+
+                    document.head.appendChild(script);
+                });
+            }
+
+            await window.tf.ready();
+
+            const base = new URL(
+                "./sketch_model/",
+                import.meta.url
+            );
+
+            const model = await window.tf.loadLayersModel(
+                new URL("model.json", base).href
+            );
+
+            const response = await fetch(
+                new URL("class.json", base).href
+            );
+
+            if (!response.ok) {
+                throw new Error("Could not load sketch labels.");
+            }
+
+            const labels = await response.json();
+
+            return { model, labels };
+        })().catch(error => {
+            sketchModelPromise = null;
+            throw error;
+        });
+    }
+
+    return sketchModelPromise;
+}
+
+
+export async function classifySketch(encoded, topK = 1) {
+    const { model, labels } = await loadSketchModel();
+
+    const img = await decodeImage(encoded);
+    const tf = window.tf;
+
+    const canvas = document.createElement("canvas");
+
+    canvas.width = img.width;
+    canvas.height = img.height;
+
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0);
+
+    const pixels = ctx.getImageData(
+        0, 0, canvas.width, canvas.height
+    ).data;
+
+    let left = canvas.width;
+    let right = -1;
+    let top = canvas.height;
+    let bottom = -1;
+
+    // Find the region containing the drawing.
+    for (let y = 0; y < canvas.height; y++) {
+        for (let x = 0; x < canvas.width; x++) {
+            const i = (y * canvas.width + x) * 4;
+
+            const gray = (
+                pixels[i] +
+                pixels[i + 1] +
+                pixels[i + 2]
+            ) / 3;
+
+            if (gray < 200) {
+                left = Math.min(left, x);
+                right = Math.max(right, x);
+                top = Math.min(top, y);
+                bottom = Math.max(bottom, y);
+            }
+        }
+    }
+
+    if (right < left || bottom < top) {
+        return JSON.stringify([
+            { label: "blank drawing", confidence: 0 }
+        ]);
+    }
+
+    // Center the drawing on a 28 x 28 canvas.
+    const small = document.createElement("canvas");
+    small.width = 28;
+    small.height = 28;
+
+    const smallCtx = small.getContext("2d");
+
+    smallCtx.fillStyle = "white";
+    smallCtx.fillRect(0, 0, 28, 28);
+
+    const w = right - left + 1;
+    const h = bottom - top + 1;
+
+    const scale = 24 / Math.max(w, h);
+
+    const newW = w * scale;
+    const newH = h * scale;
+
+    smallCtx.drawImage(
+        canvas,
+        left, top, w, h,
+        (28 - newW) / 2,
+        (28 - newH) / 2,
+        newW, newH
+    );
+
+    // Prepare the model input.
+    const input = tf.tidy(() => {
+        return tf.browser.fromPixels(small, 1)
+            .toFloat()
+            .div(255)
+            .neg()
+            .add(1)
+            .expandDims(0);
+    });
+
+    let output;
+
+    try {
+        output = model.predict(input);
+
+        const scores = Array.from(await output.data());
+
+        if (scores.length !== labels.length) {
+            throw new Error("Sketch model label mismatch.");
+        }
+
+        const results = scores.map((score, i) => ({
+            label: labels[i],
+            confidence: score
+        }));
+
+        results.sort(
+            (a, b) => b.confidence - a.confidence
+        );
+
+        return JSON.stringify(
+            results.slice(0, Math.max(1, topK))
+        );
+    } finally {
+        input.dispose();
+
+        if (output) {
+            output.dispose();
+        }
+    }
+}
+
 
 export function setOutput(element) {
     outputPanel = element;
