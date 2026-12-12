@@ -1765,3 +1765,12 @@ body.sandbox-maxed { overflow: hidden; }
     color: white;
     cursor: pointer;
 }
+
+.vision-output-image {
+    display: block;
+    max-width: 100%;
+    max-height: 450px;
+    object-fit: contain;
+    border-radius: 8px;
+    margin: 10px 0;
+}
