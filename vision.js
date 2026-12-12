@@ -94,6 +94,19 @@ export async function classifySketch(
 
     await resizer.resize(canvas, small);
 
+    const preview = document.createElement("canvas");
+    preview.width = 280;
+    preview.height = 280;
+    
+    const previewCtx = preview.getContext("2d");
+    previewCtx.imageSmoothingEnabled = false;
+    
+    previewCtx.drawImage(small, 0, 0, 280, 280);
+    
+    await showImage(
+        preview.toDataURL("image/png").split(",")[1]
+    );
+
     // Black background, white strokes, values in [0, 1].
     const input = tf.tidy(() =>
         tf.browser.fromPixels(small, 1)
