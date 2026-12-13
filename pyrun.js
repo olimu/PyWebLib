@@ -3970,11 +3970,105 @@ del _pyrun_install_net
   
           return predictions
   
+      def monster(species, color, seed=None, eye_offset=None, horns=None):
+          import random
+          import image
+          from PIL import ImageDraw
+          if species not in ('ogre', 'cyclops'):
+              raise ValueError('Choose ogre or cyclops')
+          colors = {'green': (110,190,90), 'purple': (165,120,210)}
+          if color not in colors:
+              raise ValueError('Choose green or purple')
+          rng = random.Random(seed)
+          photo = image.new(128,128,'white')
+          draw = ImageDraw.Draw(photo.data)
+          w,h = rng.randint(78,100),rng.randint(76,94)
+          cx,cy = 64+rng.randint(-5,5),64+rng.randint(0,5)
+          l,r,t,b = cx-w//2,cx+w//2,cy-h//2,cy+h//2
+          body = tuple(max(0,min(255,c+rng.randint(-15,15))) for c in colors[color])
+          mouth = tuple(int(c*.6) for c in body)
+          has_horns = rng.random() < .5
+          if horns is not None:
+              has_horns = horns
+          if has_horns:
+              for x in [l+16,r-16]:
+                  draw.polygon([(x-10,t+15),(x,t-12),(x+10,t+15)],fill=(210,190,150))
+          draw.rounded_rectangle((l,t,r,b),radius=rng.randint(15,35),fill=body)
+          ey = cy-12+rng.randint(-6,6)
+          if species == 'ogre':
+              positions = [cx-w//4,cx+w//4]
+          else:
+              offset = rng.randint(-w//4,w//4)
+              if eye_offset is not None:
+                  offset = int(eye_offset)
+                  if abs(offset)>w//4:
+                      raise ValueError('Eye offset is too large')
+              positions = [cx+offset]
+          for x in positions:
+              rx,ry = rng.randint(10,15),rng.randint(12,17)
+              draw.ellipse((x-rx,ey-ry,x+rx,ey+ry),fill='white')
+              p = rng.randint(5,9)
+              px,py = x+rng.randint(-2,2),ey+rng.randint(-2,2)
+              draw.ellipse((px-p,py-p,px+p,py+p),fill='black')
+          my,mw = cy+20,rng.randint(12,22)
+          expression = rng.choice(['happy','sad','neutral'])
+          if expression == 'happy':
+              draw.arc((cx-mw,my-10,cx+mw,my+10),0,180,fill=mouth,width=3)
+          elif expression == 'sad':
+              draw.arc((cx-mw,my,cx+mw,my+20),180,360,fill=mouth,width=3)
+          else:
+              draw.line((cx-mw,my,cx+mw,my),fill=mouth,width=3)
+          return photo
+
+      def monsters(name="large"):
+          import random
+          sizes = {"basic": 1, "small": 5, "large": 100, "test": 25}
+          pairs = [("ogre", "green"), ("ogre", "purple"),
+                   ("cyclops", "green"), ("cyclops", "purple")]
+          if name not in (*sizes, "biased"):
+              raise ValueError("Choose basic, small, large, biased or test")
+          data = []
+          for group, (species, color) in enumerate(pairs):
+              if name == "biased" and group not in (0, 3):
+                  continue
+              count = 200 if name == "biased" else sizes[name]
+              base = 100000 if name == "test" else 200000 if name == "biased" else 1000
+              for i in range(count):
+                  photo = monster(species, color, seed=base + group * 1000 + i)
+                  data.append((photo, species))
+          if name != "basic":
+              random.Random(42).shuffle(data)
+          return data
+
+      class Model:
+          def __init__(self, model_id):
+              self._id = model_id
+          def predict(self, photo):
+              result = json.loads(str(run_sync(bridge.predictCustom(self._id, photo.to_base64()))))
+              return Prediction(result['label'], result['confidence'])
+          def features(self, photo):
+              run_sync(bridge.customFeatures(self._id, photo.to_base64()))
+          def explain(self, photo):
+              run_sync(bridge.customExplain(self._id, photo.to_base64()))
+          def close(self):
+              bridge.disposeCustom(self._id)
+
+      def train(data, epochs=20):
+          if not 1 <= int(epochs) <= 100:
+              raise ValueError('Choose 1 to 100 epochs')
+          examples = [[photo.to_base64(), str(label)] for photo,label in data]
+          model_id = run_sync(bridge.trainCustom(json.dumps(examples), int(epochs)))
+          return Model(str(model_id))
+
+
       mod = types.ModuleType("vision")
       mod.classify = classify
       mod.detect = detect
       mod.draw_boxes = draw_boxes
       mod.sketch = sketch
+      mod.monster = monster
+      mod.monsters = monsters
+      mod.train = train
       mod.Prediction = Prediction
       mod.Detection = Detection
   
@@ -4137,7 +4231,7 @@ del _pyrun_install_net
     function stop() {
       if (!running) return;
       stopRequested = true;
-      if (visionBridge) visionBridge.cancelActiveDrawing();
+      if (visionBridge) { visionBridge.cancelActiveDrawing(); visionBridge.cancelCustomTraining(); }
       gamePlaying = false; // a game loop checking game.playing() exits cleanly
       if (pendingReject) {
         const r = pendingReject;
