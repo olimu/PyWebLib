@@ -3970,7 +3970,7 @@ del _pyrun_install_net
   
           return predictions
   
-      def monster(species, color, seed=None, eye_offset=None, horns=None):
+      def monster(species, color, seed=None, eye_offset=None, horns=None, _off_center=False):
           import random
           import image
           from PIL import ImageDraw
@@ -4003,6 +4003,10 @@ del _pyrun_install_net
                   offset = int(eye_offset)
                   if abs(offset)>w//4:
                       raise ValueError('Eye offset is too large')
+              if _off_center:
+                  choices = [o for o in (-w//4, w//4)
+                             if cx+o+15 < 64 or cx+o-15 >= 64]
+                  offset = rng.choice(choices)
               positions = [cx+offset]
           for x in positions:
               rx,ry = rng.randint(10,15),rng.randint(12,17)
@@ -4011,13 +4015,15 @@ del _pyrun_install_net
               px,py = x+rng.randint(-2,2),ey+rng.randint(-2,2)
               draw.ellipse((px-p,py-p,px+p,py+p),fill='black')
           my,mw = cy+20,rng.randint(12,22)
+          mx = positions[0] if species == 'cyclops' else cx
+          mw = min(mw, mx-l-8, r-mx-8)
           expression = rng.choice(['happy','sad','neutral'])
           if expression == 'happy':
-              draw.arc((cx-mw,my-10,cx+mw,my+10),0,180,fill=mouth,width=3)
+              draw.arc((mx-mw,my-10,mx+mw,my+10),0,180,fill=mouth,width=3)
           elif expression == 'sad':
-              draw.arc((cx-mw,my,cx+mw,my+20),180,360,fill=mouth,width=3)
+              draw.arc((mx-mw,my,mx+mw,my+20),180,360,fill=mouth,width=3)
           else:
-              draw.line((cx-mw,my,cx+mw,my),fill=mouth,width=3)
+              draw.line((mx-mw,my,mx+mw,my),fill=mouth,width=3)
           return photo
 
       def monsters(name="large"):
@@ -4034,7 +4040,8 @@ del _pyrun_install_net
               count = 200 if name == "biased" else sizes[name]
               base = 100000 if name == "test" else 200000 if name == "biased" else 1000
               for i in range(count):
-                  photo = monster(species, color, seed=base + group * 1000 + i)
+                  photo = monster(species, color, seed=base + group * 1000 + i,
+                                  _off_center=(name in ("basic", "small", "large") and i < 5))
                   data.append((photo, species))
           if name != "basic":
               random.Random(42).shuffle(data)
