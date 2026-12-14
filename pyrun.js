@@ -3719,6 +3719,18 @@ del _pyrun_install_net
           def get_pixel(self, x, y):
               return self.data.getpixel((int(x), int(y)))
   
+          def get_color(self, x, y):
+              r, g, b = self.get_pixel(x, y)
+              if r + g + b < 90:
+                  return "black"
+              if min(r, g, b) >= 230:
+                  return "white"
+              if g > r + 20 and g > b + 20:
+                  return "green"
+              if r > g + 20 and b > g + 20:
+                  return "purple"
+              return "other"
+  
           def set_pixel(self, x, y, r, g, b):
               color = tuple(
                   max(0, min(255, int(v)))
