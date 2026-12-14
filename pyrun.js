@@ -1939,7 +1939,34 @@ del _pyrun_install_net
     //    (`max-width:100%` may have shrunk it) and lock the height to that, so the
     //    buffer below always matches what is really on screen.
     let cssW, cssH;
-    if (document.body.classList.contains("pwl-game-fs")) {
+    const stage = cv.parentElement;
+    const pad = stage && stage.querySelector(".pwl-game-sketchpad");
+    if (pad) {
+      const fs = document.body.classList.contains("pwl-game-fs");
+      const style = getComputedStyle(stage);
+      const availW = stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const availH = fs ? stage.clientHeight - 48 : window.innerHeight - 80;
+      const side = availW >= 650 || (fs && availW >= 480 && availH < 500);
+      stage.style.flexDirection = side ? "row" : "column";
+      stage.style.gap = "12px";
+      stage.style.overflow = "auto";
+      const sketch = pad.querySelector("canvas");
+      const size = Math.max(80, Math.floor(Math.min(320,
+        side ? availW * 0.38 - 24 : availW - 32,
+        side ? availH - 140 : (fs ? availH * 0.55 - 100 : 320))));
+      pad.style.width = (size + 24) + "px";
+      if (sketch) {
+        const scale = Math.min(size / sketch.width, size / sketch.height);
+        sketch.style.width = Math.round(sketch.width * scale) + "px";
+        sketch.style.height = Math.round(sketch.height * scale) + "px";
+      }
+      const remainingW = side ? availW - pad.offsetWidth - 12 : availW;
+      const remainingH = side ? availH : (fs ? availH - pad.offsetHeight - 12 : lh);
+      const fit = Math.min(remainingW / lw, remainingH / lh, fs ? Infinity : 1);
+      if (!(fit > 0)) return;
+      cssW = Math.round(lw * fit);
+      cssH = Math.round(lh * fit);
+    } else if (document.body.classList.contains("pwl-game-fs")) {
       const stage = cv.parentElement;
       if (!stage) return;
       const availW = stage.clientWidth || window.innerWidth;
@@ -3687,7 +3714,13 @@ del _pyrun_install_net
               const c = gameCtx();
               if (!c || !gamePlaying) throw new Error("Call game.window() first.");
               const host = c.canvas.closest(".game-stage") || c.canvas.parentElement;
-              return bridge.drawImage(w, h, prompt, host);
+              const saved = { flexDirection: host.style.flexDirection, gap: host.style.gap, overflow: host.style.overflow };
+              const pending = bridge.drawImage(w, h, prompt, host);
+              fitGameCanvas();
+              return pending.finally(() => {
+                  Object.assign(host.style, saved);
+                  fitGameCanvas();
+              });
           }
       });
   
