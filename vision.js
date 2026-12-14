@@ -364,9 +364,11 @@ export function drawImage(width = 400, height = 400, prompt = "Draw something!",
     return new Promise((resolve, reject) => {
         const panel = host ? document.createElement("section") : createPanel(String(prompt));
         if (host) {
-            panel.style.cssText = "padding:12px;background:#203c32;color:white;text-align:center;border-radius:10px;";
+            panel.className = "pwl-game-sketchpad";
+            panel.style.cssText = "box-sizing:border-box;flex:0 0 auto;min-width:0;padding:12px;background:#203c32;color:white;text-align:center;border-radius:10px;";
             const heading = document.createElement("h3");
             heading.textContent = String(prompt);
+            heading.style.margin = "0 0 6px";
             panel.appendChild(heading);
             host.appendChild(panel);
         }
@@ -415,6 +417,7 @@ export function drawImage(width = 400, height = 400, prompt = "Draw something!",
 
         const controls = document.createElement("div");
         controls.className = "vision-controls";
+        if (host) controls.style.cssText = "display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;margin-top:6px;";
         panel.appendChild(controls);
 
         const color = document.createElement("input");
@@ -430,6 +433,7 @@ export function drawImage(width = 400, height = 400, prompt = "Draw something!",
         brush.min = "1";
         brush.max = "30";
         brush.value = "15";
+        if (host) brush.style.width = "min(100px, 100%)";
 
         controls.appendChild(brush);
 
@@ -530,7 +534,7 @@ export function drawImage(width = 400, height = 400, prompt = "Draw something!",
         };
 
         if (!host) panel.showModal();
-        else panel.scrollIntoView({block: "nearest"});
+        else if (!document.body.classList.contains("pwl-game-fs")) panel.scrollIntoView({block: "nearest"});
     });
 }
 
